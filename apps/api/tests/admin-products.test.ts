@@ -116,11 +116,17 @@ describe("admin products CRUD", () => {
       })
     ).json()) as { id: number };
     const id = created.id;
+    const updatedName = `Produk Diperbarui ${crypto.randomUUID().slice(0, 8)}`;
 
     const res = await app.request(`/api/admin/products/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie },
-      body: JSON.stringify({ price: 88000, stock: 3, isActive: false }),
+      body: JSON.stringify({
+        name: updatedName,
+        description: "deskripsi terbaru",
+        price: 88000,
+        stock: 3,
+      }),
     });
     expect(res.status).toBe(200);
     const [[row]] = await pool.query<[{ price: number; stock: number; is_active: number }[]]>(
@@ -129,13 +135,30 @@ describe("admin products CRUD", () => {
     );
     expect(row!.price).toBe(88000);
     expect(row!.stock).toBe(3);
-    expect(row!.is_active).toBe(0);
 
-    // inaktif hilang dari publik tapi masih di admin
     const publicList = (await (await app.request("/api/products")).json()) as {
+      items: { id: number; name: string; description: string; price: number; stock: number }[];
+    };
+    expect(publicList.items.find((product) => product.id === id)).toEqual({
+      id,
+      name: updatedName,
+      description: "deskripsi terbaru",
+      price: 88000,
+      stock: 3,
+    });
+
+    const archiveRes = await app.request(`/api/admin/products/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ isActive: false }),
+    });
+    expect(archiveRes.status).toBe(200);
+
+    const archivedList = (await (await app.request("/api/products")).json()) as {
       items: { id: number }[];
     };
-    expect(publicList.items.some((p) => p.id === id)).toBe(false);
+    expect(archivedList.items.some((product) => product.id === id)).toBe(false);
+
     const adminList = (await (
       await app.request("/api/admin/products", { headers: { cookie } })
     ).json()) as { items: { id: number }[] };
