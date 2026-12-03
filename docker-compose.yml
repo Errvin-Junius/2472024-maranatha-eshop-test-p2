@@ -1,0 +1,129 @@
+services:
+  # ------------------------------------------------------------------ dev deps
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-maranatha}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mysql-test:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: maranatha_test
+    ports:
+      - "3308:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    profiles: ["dev"]
+
+  minio-init:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 3;
+      mc alias set local http://minio:9000 minioadmin minioadmin;
+      mc mb --ignore-existing local/maranatha;
+      mc anonymous set download local/maranatha;
+      "
+    profiles: ["dev"]
+
+  # ------------------------------------------------------------------- deploy
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      API_PORT: 8787
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD:-root}@mysql:3306/${MYSQL_DATABASE:-maranatha}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-ganti-dengan-string-acak-panjang}
+      SHIPPING_FLAT_FEE: ${SHIPPING_FLAT_FEE:-15000}
+      BANK_NAME: ${BANK_NAME:-BCA}
+      BANK_ACCOUNT_NUMBER: ${BANK_ACCOUNT_NUMBER:-1234567890}
+      BANK_ACCOUNT_HOLDER: ${BANK_ACCOUNT_HOLDER:-PT Maranatha}
+      S3_BUCKET: ${S3_BUCKET:-maranatha}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9000/maranatha}
+    ports:
+      - "8788:8787"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    profiles: ["deploy"]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:8787
+      PORT: 3000
+    ports:
+      - "3002:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    profiles: ["deploy"]
+
+  # migrasi + seed sekali saat stack hidup
+  migrate-seed:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD:-root}@mysql:3306/${MYSQL_DATABASE:-maranatha}
+    entrypoint: >
+      /bin/sh -c "
+      bun run src/db/migrate.ts && bun run src/seed.ts;
+      "
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+    profiles: ["deploy"]
+
+volumes:
+  mysql_data:
+  minio_data:
+
+networks:
+  default:
+    name: maranatha-net
+    ipam:
+      config:
+        - subnet: 192.168.96.0/20
