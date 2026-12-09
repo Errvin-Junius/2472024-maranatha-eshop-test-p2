@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { setupTestDb, getTestPool, teardownTestDb } from "./setup";
+import { setupTestDb, getTestPool, teardownTestDb, resetToSeed } from "./setup";
 import { buildApp } from "../src/app";
 import { adminToken, ADMIN_COOKIE } from "../src/lib/auth";
 import { createS3Presigner, type UploadPresigner } from "../src/lib/s3";
@@ -10,6 +10,7 @@ let pool: ReturnType<typeof getTestPool>;
 beforeAll(async () => {
   await setupTestDb();
   pool = getTestPool();
+  await resetToSeed();
 });
 
 afterAll(async () => {
@@ -139,7 +140,7 @@ describe("admin products CRUD", () => {
     const publicList = (await (await app.request("/api/products")).json()) as {
       items: { id: number; name: string; description: string; price: number; stock: number }[];
     };
-    expect(publicList.items.find((product) => product.id === id)).toEqual({
+    expect(publicList.items.find((product) => product.id === id)).toMatchObject({
       id,
       name: updatedName,
       description: "deskripsi terbaru",

@@ -8,6 +8,7 @@ let pool: ReturnType<typeof getTestPool>;
 beforeAll(async () => {
   await setupTestDb();
   pool = getTestPool();
+  await resetToSeed();
 });
 
 type CountRow = { c: number };

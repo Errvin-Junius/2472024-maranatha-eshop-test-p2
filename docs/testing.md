@@ -1,7 +1,7 @@
 # Testing
 
-Test API memakai `bun:test`. Ada unit test yang tidak perlu database, dan test
-integrasi yang memakai MySQL. Test web dengan Playwright belum dibuat.
+Test API memakai `bun:test`. Ada unit test yang tidak perlu database, test
+integrasi yang memakai MySQL, dan test browser Playwright untuk alur storefront.
 
 ## Test yang tersedia
 
@@ -20,6 +20,7 @@ integrasi yang memakai MySQL. Test web dengan Playwright belum dibuat.
 | `apps/api/tests/member-auth.test.ts` | Register, login, dan logout member | Integrasi | Ya |
 | `apps/api/tests/orders.test.ts` | Member/guest, retry kode, batas quantity, dan tanggal order | Integrasi | Ya |
 | `apps/api/tests/products.test.ts` | Daftar dan detail produk | Integrasi | Ya |
+| `apps/web/e2e/*.spec.ts` | Home, cart, checkout, auth member, dan approve admin | E2E | Ya |
 | `scripts/smoke.sh` | Alur order sampai admin approve | Smoke manual | Ya |
 
 Test integrasi memanggil route langsung lewat `app.request()`, bukan lewat
@@ -56,9 +57,24 @@ powershell
 cd apps/web
 bun run check
 
-Playwright belum tersedia. Kalau test browser sudah ditambahkan, file-nya akan
-berada di `apps/web/e2e/` dengan nama `*.spec.ts`, dan dijalankan dari `apps/web`
-dengan `bunx playwright test`.
+Test Playwright berada di `apps/web/e2e/` dengan nama `*.spec.ts`. Jalankan
+setelah API dan database siap:
+
+```bash
+docker compose up -d mysql-test
+cd apps/api
+DATABASE_URL=mysql://root:root@localhost:3308/maranatha_test bun run db:migrate
+DATABASE_URL=mysql://root:root@localhost:3308/maranatha_test bun run db:seed
+DATABASE_URL=mysql://root:root@localhost:3308/maranatha_test bun run dev
+```
+
+Buka terminal lain untuk menjalankan browser test:
+
+```bash
+cd apps/web
+bunx playwright install chromium
+bunx playwright test
+```
 
 Smoke test yang sudah ada perlu aplikasi dan database dengan seed aktif:
 

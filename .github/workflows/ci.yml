@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      mysql-test:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: maranatha_test
+        ports:
+          - "3308:3306"
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -proot"
+          --health-interval 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: cd apps/api && bun test
+      - run: bun run check --filter web
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mysql-test:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: maranatha_test
+        ports:
+          - "3308:3306"
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -proot"
+          --health-interval 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: mysql://root:root@localhost:3308/maranatha_test
+      ADMIN_PASSWORD: admin123
+      ADMIN_SESSION_SECRET: ci-admin-session-secret
+      SHIPPING_FLAT_FEE: "15000"
+      BANK_NAME: BCA
+      BANK_ACCOUNT_NUMBER: "1234567890"
+      BANK_ACCOUNT_HOLDER: PT Maranatha
+      S3_BUCKET: maranatha
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: test
+      S3_SECRET_ACCESS_KEY: test
+      S3_PUBLIC_BASE_URL: http://localhost:9000/maranatha
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: cd apps/api && bun run db:migrate && bun run db:seed
+      - name: Start API
+        run: cd apps/api && bun run dev > ../../api.log 2>&1 &
+      - name: Install Playwright Chromium
+        run: cd apps/web && bunx playwright install --with-deps chromium
+      - name: Run Playwright
+        run: cd apps/web && bunx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [api, e2e]
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/maranatha-${{ matrix.app }}:latest
+            ghcr.io/${{ github.repository_owner }}/maranatha-${{ matrix.app }}:${{ github.sha }}

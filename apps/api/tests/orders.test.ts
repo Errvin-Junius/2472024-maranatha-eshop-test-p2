@@ -289,6 +289,7 @@ describe("POST /api/orders", () => {
   });
 
   test("qty exceeds stock -> 409 OUT_OF_STOCK with available list", async () => {
+    await resetToSeed();
     const app = buildApp({ pool, env });
     const products = await getProducts();
     const p = products[0]!;

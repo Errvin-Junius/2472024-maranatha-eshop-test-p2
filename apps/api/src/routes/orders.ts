@@ -92,8 +92,15 @@ export function orderRoutes(deps: AppDeps): Hono {
           .limit(1);
         return c.json({ code: row?.code }, 201);
       } catch (e) {
-        const msg = String(e);
-        if (msg.includes("ER_DUP_ENTRY") && attempt < 2) continue; // kode tabrakan, coba lagi
+        const parts: string[] = [String(e)];
+        let current: unknown = e;
+        for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
+          const record = current as { cause?: unknown; code?: unknown; errno?: unknown };
+          if (record.code) parts.push(String(record.code));
+          if (record.errno) parts.push(String(record.errno));
+          current = record.cause;
+        }
+        if (parts.some((part) => part.includes("ER_DUP_ENTRY") || part.includes("1062")) && attempt < 2) continue;
         throw e;
       }
     }

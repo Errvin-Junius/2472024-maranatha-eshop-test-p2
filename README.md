@@ -66,8 +66,11 @@ docs/            Spesifikasi desain & rencana implementasi
 
 Panduan detail untuk kontributor ada di [AGENTS.md](AGENTS.md).
 Daftar tugas latihan (testing & CI/CD) ada di [TASK_FOR_YOU.md](TASK_FOR_YOU.md).
+Panduan menjalankan dan menulis test ada di [docs/testing.md](docs/testing.md).
 
 ## Menjalankan Test API
+
+[![CI](https://github.com/Errvin-Junius/2472024-maranatha-eshop-test-p2/actions/workflows/ci.yml/badge.svg)](https://github.com/Errvin-Junius/2472024-maranatha-eshop-test-p2/actions)
 
 Test butuh database MySQL kedua (port `3308`), sudah disiapkan di docker-compose:
 

@@ -8,6 +8,9 @@ node_modules
 .cloudflare
 /.svelte-kit
 /build
+.playwright/
+playwright-report/
+test-results/
 
 # OS
 .DS_Store
